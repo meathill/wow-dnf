@@ -19,6 +19,9 @@ export type TextureKey =
   | 'hud-panel';
 
 export function ensureTextures(scene: Phaser.Scene): void {
+  // Prefer free pack crops/aliases first so placeholders don't block T8 usage.
+  ensureExternalSpriteAliases(scene);
+
   const make = (
     key: string,
     width: number,
@@ -149,41 +152,44 @@ export function ensureTextures(scene: Phaser.Scene): void {
 
 /** Use loaded CC0 packs when present so gameplay visually consumes public/assets. */
 export function ensureExternalSpriteAliases(scene: Phaser.Scene): void {
-  const crop = (sourceKey: string, frameKey: string, x: number, y: number, w: number, h: number) => {
-    if (scene.textures.exists(frameKey) || !scene.textures.exists(sourceKey)) return;
+  const crop = (
+    sourceKey: string,
+    frameKey: string,
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+  ) => {
+    if (!scene.textures.exists(sourceKey)) return;
+    // Allow external packs to replace a key only if we are intentionally overwriting.
+    if (scene.textures.exists(frameKey) && !frameKey.startsWith('ext-')) return;
     const base = scene.textures.get(sourceKey);
     const source = base.getSourceImage() as HTMLImageElement | HTMLCanvasElement;
     if (!source || !('width' in source)) return;
     if (x + w > source.width || y + h > source.height) return;
-    const g = scene.add.graphics();
-    g.clear();
-    const tex = scene.textures.createCanvas(frameKey, w, h);
-    if (!tex) {
-      g.destroy();
-      return;
-    }
+    const key = scene.textures.exists(frameKey) ? `ext-${frameKey}` : frameKey;
+    if (scene.textures.exists(key)) return;
+    const tex = scene.textures.createCanvas(key, w, h);
+    if (!tex) return;
     const ctx = tex.getContext();
+    ctx.clearRect(0, 0, w, h);
     ctx.drawImage(source, x, y, w, h, 0, 0, w, h);
     tex.refresh();
-    g.destroy();
   };
 
-  // OGA classic sheet (224x320): sample a few humanoid cells as stand-ins.
+  // OGA classic sheet — humanoid stand-ins for hero/monk/boss.
   crop('oga-chars', 'hero', 0, 0, 32, 48);
   crop('oga-chars', 'monk', 32, 0, 32, 48);
   crop('oga-chars', 'boss', 0, 48, 48, 64);
 
-  // Kenney roguelike sheet: sample tiles for beasts if OGA boss missing.
+  // Kenney roguelike sheet — beast stand-ins + ground tile.
   crop('char-sheet', 'wolf', 0, 0, 16, 16);
   crop('char-sheet', 'snake', 16, 0, 16, 16);
   crop('char-sheet', 'ground-tile', 0, 32, 16, 16);
 
   if (scene.textures.exists('env-ground') && !scene.textures.exists('ground-tile')) {
-    scene.textures.addImage('ground-tile', scene.textures.get('env-ground').getSourceImage() as HTMLImageElement);
-  }
-
-  if (scene.textures.exists('env-preview')) {
-    // alias for parallax background usage
+    const img = scene.textures.get('env-ground').getSourceImage() as HTMLImageElement;
+    if (img) scene.textures.addImage('ground-tile', img);
   }
 }
 

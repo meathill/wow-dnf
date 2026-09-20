@@ -1,14 +1,25 @@
 ---
 feature: vertical-slice
-status: in-progress
+status: delivered
 updated: 2026-09-21
 branch: feat/vertical-slice
-commits: <base-sha>..<head-sha>
+commits: 1b4e26b..fb45125
 ---
 
 # 横版过关垂直切片（妖途 · 黑风隘）
 
 ## Report
+
+**What was built** — 在空仓库上落地可运行的 Phaser 3 横版清版垂直切片「黑风隘」：街机三连/跳攻/冲刺/抓投、5 波妖群硬门推进、关底 Boss「黑风熊将」（横扫/震地/冲锋 + 60%/30% 阶段）、局内 EXP 三选一强化、词缀装备/场景武器/药品掉宝、局外金币与淬体/开锋/悟性解锁（localStorage）。纯逻辑（progression/combat/meta/rng）与场景解耦并有 Vitest 覆盖；CC0 Kenney/OGA 素材用于视差与角色/地面裁切，缺失时程序化占位仍可玩。未使用《黑神话：悟空》官方资产。
+
+**Verification** — `pnpm run typecheck` PASS；`pnpm test` PASS（12 tests）；`pnpm run build` PASS（Vite production）。独立审查两轮：首轮指出 Boss 招式/门闸反向/波次未硬门/素材未用等；修复后复审确认 critical/major 中 T3/门闸/硬门/投技/升级选择/防御单源已解决，素材裁切顺序等 residual 已在交付前修复。
+
+**Journey log** —
+1. 空仓库：先 git init + worktree `feat/vertical-slice`，再 Phaser3+Vite 脚手架（避开 create-vite 非空目录取消）。
+2. pnpm 11 忽略 package.json 的 onlyBuiltDependencies：改用 `pnpm-workspace.yaml` + `allowBuilds.esbuild: true`。
+3. 免费像素：CraftPix 多需账号，交付选用 Kenney/OGA CC0 直链；黑神话风格以西游公有领域意象自绘/占位。
+4. 审查教训：Boss 不可只做成厚血 Enemy；门闸方向与「未清场不推进」必须写进场景钳制逻辑。
+5. 纹理裁切必须在程序化 `make()` 占位之前执行，否则 external pack 永远无法顶替占位键。
 
 ## [S1] Problem
 
@@ -45,15 +56,15 @@ commits: <base-sha>..<head-sha>
 
 ### 战斗契约（S2 战斗）
 
-- 玩家操作：`A/D` 或方向键移动，`W/S` 纵深微调（可选轻深度），`J` 普攻，`K` 跳跃攻击，`Space` 冲刺，靠近倒地/眩晕敌人 `J` 触发抓投。
+- 玩家操作（交付实现）：`A/D` 或方向键移动，`W/K/↑` 跳跃，空中 `J` 跳跃攻击，地面 `J` 三连普攻，`Space` 冲刺，对 HP≤45% 的非 Boss 敌人按 `E` 抓取后再按 `J/E` 投出。原 Spec 中「K=跳跃攻击、W/S 纵深」已修订为上述映射；纵深可选未做。
 - 普攻三连：伤害倍率 `[1.0, 1.15, 1.45]`；跳跃攻击 `1.35`；抓投 `2.2`。
 - 受击无敌帧 800ms；击退与轻浮空用于清版节奏。
 - 敌人类型与数值（`src/game/balance.ts` 为唯一数据源）：
   - `wolf` 狼妖：HP28 / ATK6 / 速95 / EXP8
   - `snake` 蛇妖：HP22 / ATK5 / 速120 / EXP7
   - `monk` 僧妖：HP40 / ATK8 / 速80 / EXP12
-  - `boss` 黑风熊将：HP420 / ATK14 / 速70 / EXP120，招式：横扫、震地、冲锋
-- 敌 AI：接近 → 攻击前摇 → 出招 → 后摇；Boss 另有阶段阈值（60%/30% HP）切换招式权重。
+  - `boss` 黑风熊将：HP420 / ATK14 / 速70 / EXP120，招式：横扫、震地、冲锋 + 近身斩；阶段：≤60% HP→P2，≤30% HP→P3（冷却递减）
+- 敌 AI：接近 → 攻击前摇 → 出招 → 后摇；Boss 使用 `Boss.ts` 招式表并在门闸内作战。
 
 ### 成长与随机（S2 成长）
 
@@ -85,16 +96,17 @@ src/
     rng.ts                # 可播种 RNG
     progression.ts        # 经验/强化/装备/掉宝/局外
     meta.ts               # localStorage 元进度
-    combat.ts             # 伤害结算（纯函数，可测）
+    combat.ts             # 伤害结算/防御/Boss 阶段（纯函数，可测）
+    runState.ts           # 单局运行态
+    textures.ts           # 程序化占位 + CC0 素材裁切别名
     scenes/
-      BootScene.ts
-      PreloadScene.ts     # 免费像素素材加载，失败则占位纹理
+      common.ts           # BootScene + TitleScene（资源加载/标题）
       UIScene.ts          # HUD：血条/EXP/金币/装备/升级三选一
       Level1Scene.ts      # 黑风隘：波次、镜头、Boss、胜负
     entities/
-      Player.ts           # 单人；内部 players 数组预留双人
+      Player.ts           # 单人；grabTarget 等预留双人扩展
       Enemy.ts
-      Boss.ts
+      Boss.ts             # 横扫/震地/冲锋 + 60%/30% 阶段
       Pickup.ts
 ```
 

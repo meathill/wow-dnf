@@ -10,9 +10,11 @@ export class Boss extends Enemy {
   private moveCooldown = 1100;
   private chargingUntil = 0;
   private chargeDir = 1;
+  private rng: () => number = Math.random;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, cfg: EnemyConfig) {
+  constructor(scene: Phaser.Scene, x: number, y: number, cfg: EnemyConfig, rng?: () => number) {
     super(scene, x, y, cfg);
+    if (rng) this.rng = rng;
     this.setDepth(12);
   }
 
@@ -38,14 +40,15 @@ export class Boss extends Enemy {
     }
   }
 
-  /** Returns special attack info when a move fires; 0 means idle approach only. */
+  /** Returns special attack info on cast frames; 0 while idle or mid-charge sustain. */
   updateBossAI(playerX: number, playerY: number, time: number): { damage: number; move: BossMove; radius: number } | 0 {
     if (this.isDead || !this.active) return 0;
 
     if (time < this.chargingUntil) {
       this.setVelocityX(this.chargeDir * this.cfg.speed * 3.2);
       this.setFlipX(this.chargeDir < 0);
-      return { damage: this.cfg.atk, move: 'charge', radius: 40 };
+      // sustain phase: no re-cast signal (avoids VFX spam); damage applied by scene on contact
+      return 0;
     }
 
     const dx = playerX - this.x;
@@ -99,7 +102,7 @@ export class Boss extends Enemy {
   }
 
   private rollMove(dist: number): BossMove {
-    const roll = Math.random();
+    const roll = this.rng();
     if (this.phase >= 2 && dist > 140 && roll < 0.45) return 'charge';
     if (this.phase >= 2 && roll < 0.7) return roll < 0.4 ? 'quake' : 'sweep';
     if (dist > 160) return this.phase >= 2 ? 'charge' : 'melee';

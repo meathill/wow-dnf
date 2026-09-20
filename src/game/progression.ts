@@ -63,9 +63,15 @@ export function applyUpgrade(stats: PlayerStats, upgrade: UpgradeId | string): P
 }
 
 export function rollUpgradeChoices(rng: Rng, taken: readonly string[] = []): UpgradeId[] {
+  const all = Object.keys(UPGRADES) as UpgradeId[];
   const takenSet = new Set(taken);
-  const pool = (Object.keys(UPGRADES) as UpgradeId[]).filter((id) => !takenSet.has(id));
-  return shuffle(rng, pool.length >= 3 ? pool : (Object.keys(UPGRADES) as UpgradeId[])).slice(0, 3);
+  const untaken = all.filter((id) => !takenSet.has(id));
+  if (untaken.length >= 3) return shuffle(rng, untaken).slice(0, 3);
+  if (untaken.length > 0) {
+    const takenPool = shuffle(rng, all.filter((id) => takenSet.has(id)));
+    return [...shuffle(rng, untaken), ...takenPool].slice(0, 3);
+  }
+  return shuffle(rng, all).slice(0, 3);
 }
 
 export function applyEquipment(stats: PlayerStats, items: readonly Equipment[]): PlayerStats {

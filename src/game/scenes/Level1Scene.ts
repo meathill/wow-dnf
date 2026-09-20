@@ -177,7 +177,7 @@ export class Level1Scene extends Phaser.Scene {
   private spawnBoss(): void {
     this.bossSpawned = true;
     const cfg = this.makeEnemyConfig('boss');
-    this.boss = new Boss(this, LEVEL1.bossX, LEVEL1.groundY - 50, cfg);
+    this.boss = new Boss(this, LEVEL1.bossX, LEVEL1.groundY - 50, cfg, this.rng);
     this.enemies.add(this.boss);
     this.boss.activate();
     this.showMessage('黑风熊将现身！门闸已闭');
@@ -304,18 +304,27 @@ export class Level1Scene extends Phaser.Scene {
 
       if (enemy instanceof Boss) {
         const action = enemy.updateBossAI(this.player.x, this.player.y, time);
+        // Charge sustain still deals contact damage even without a cast-frame signal.
+        const lastMove = enemy.lastMove;
+        const body = enemy.body as Phaser.Physics.Arcade.Body | null;
+        const charging = lastMove === 'charge' && !!body && body.velocity.x !== 0;
         if (action !== 0) {
           this.flashBossMove(enemy, action.move);
-          const dist = Math.abs(enemy.x - this.player.x);
-          const lane = Math.abs(enemy.y - this.player.y) < 90;
+        }
+        const dist = Math.abs(enemy.x - this.player.x);
+        const lane = Math.abs(enemy.y - this.player.y) < 90;
+        const move = action !== 0 ? action.move : charging ? 'charge' : null;
+        if (move) {
+          const radius = action !== 0 ? action.radius : move === 'charge' ? 42 : 48;
+          const damage = action !== 0 ? action.damage : enemy.cfg.atk;
           const inRange =
-            action.move === 'charge'
-              ? dist < action.radius && lane
-              : action.move === 'quake'
-                ? dist < action.radius
-                : dist < action.radius && lane;
+            move === 'quake'
+              ? dist < radius
+              : move === 'sweep'
+                ? dist < radius && lane
+                : dist < radius && lane;
           if (inRange) {
-            this.player.takeHit(action.damage, enemy.x);
+            this.player.takeHit(damage, enemy.x);
             if (this.player.isDead) this.finish('lose');
           }
         }
@@ -465,15 +474,20 @@ export class Level1Scene extends Phaser.Scene {
     const levelState = this.expToLevelState(enemy.cfg.exp);
     this.run.exp = levelState.exp;
     this.run.level = levelState.level;
+
+    if (enemy.kind === 'boss') {
+      this.pendingUpgrades = 0;
+      this.upgradeQueueOpen = false;
+      this.scene.get('ui') && (this.scene.get('ui') as UIScene).closeUpgrades();
+      this.showMessage('熊将已诛！');
+      this.finish('win');
+      return;
+    }
+
     const levelsGained = levelState.level - prevLevel;
     if (levelsGained > 0) {
       this.pendingUpgrades += levelsGained;
       this.offerNextUpgradeIfNeeded();
-    }
-
-    if (enemy.kind === 'boss') {
-      this.showMessage('熊将已诛！');
-      this.finish('win');
     }
   }
 
