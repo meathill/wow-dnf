@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0f14;
+}
+
+#app {
+  display: grid;
+  place-items: center;
+}
+
+#app canvas {
+  display: block;
+  image-rendering: pixelated;
+  max-width: 100vw;
+  max-height: 100vh;
+}
