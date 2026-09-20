@@ -1,9 +1,9 @@
 import Phaser from 'phaser';
 import { PLAYER_BASE } from '../balance';
+import { applyPlayerDefense } from '../combat';
 import type { Equipment, PlayerStats } from '../types';
 import type { SceneWeapon } from '../runState';
-
-export type PlayerAnimState = 'idle' | 'run' | 'attack' | 'jump' | 'hurt' | 'throw' | 'dead';
+import type { Enemy } from './Enemy';
 
 export class Player extends Phaser.Physics.Arcade.Sprite {
   stats: PlayerStats;
@@ -16,12 +16,20 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   invulnUntil = 0;
   attackCooldownUntil = 0;
   isDead = false;
-  grabTarget: Phaser.Physics.Arcade.Sprite | null = null;
+  grabTarget: Enemy | null = null;
 
   private cursors!: Phaser.Types.Input.Keyboard.CursorKeys;
-  private keys!: Record<'A' | 'D' | 'W' | 'S' | 'J' | 'K' | 'SPACE' | 'E', Phaser.Input.Keyboard.Key>;
+  private keys!: Record<
+    'A' | 'D' | 'W' | 'S' | 'J' | 'K' | 'SPACE' | 'E',
+    Phaser.Input.Keyboard.Key
+  >;
 
-  constructor(scene: Phaser.Scene, x: number, y: number, stats: PlayerStats = { ...PLAYER_BASE }) {
+  constructor(
+    scene: Phaser.Scene,
+    x: number,
+    y: number,
+    stats: PlayerStats = { ...PLAYER_BASE },
+  ) {
     super(scene, x, y, 'hero');
     scene.add.existing(this);
     scene.physics.add.existing(this);
@@ -39,10 +47,9 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     }
   }
 
-  setStats(stats: PlayerStats): void {
-    const ratio = stats.maxHp > 0 ? this.stats.hp / this.stats.maxHp : 1;
+  /** Direct assignment — scene owns recomputation. */
+  applyStats(stats: PlayerStats): void {
     this.stats = { ...stats };
-    this.stats.hp = Math.min(stats.maxHp, Math.round(stats.maxHp * ratio));
   }
 
   heal(amount: number): void {
@@ -53,7 +60,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.isDead) return false;
     const now = this.scene.time.now;
     if (now < this.invulnUntil) return false;
-    const dmg = Math.max(1, Math.round(raw * (1 - Math.min(0.45, this.guardLevel * 0.08))));
+    const dmg = applyPlayerDefense(raw, this.guardLevel);
     this.stats.hp = Math.max(0, this.stats.hp - dmg);
     this.invulnUntil = now + 800;
     this.setTint(0xff6666);
@@ -75,7 +82,6 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     if (this.grabTarget) {
       this.attackCooldownUntil = now + 450;
-      this.performThrow();
       return 'throw';
     }
 
@@ -100,10 +106,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   private playSlash(): void {
     const facing = this.flipX ? -1 : 1;
-    const slash = this.scene.add.image(this.x + facing * 28, this.y - 8, 'slash');
-    slash.setDepth(20);
-    slash.setFlipX(facing < 0);
-    slash.setAlpha(0.85);
+    const slash = this.scene.add
+      .image(this.x + facing * 28, this.y - 8, 'slash')
+      .setDepth(20)
+      .setFlipX(facing < 0)
+      .setAlpha(0.85);
     this.scene.tweens.add({
       targets: slash,
       alpha: 0,
@@ -113,15 +120,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     });
   }
 
-  private performThrow(): void {
+  /** Knocks the grabbed target away; damage is applied by the scene. */
+  performThrow(): void {
     const target = this.grabTarget;
     this.grabTarget = null;
     if (!target || !target.active) return;
     const facing = this.flipX ? -1 : 1;
-    const body = target.body as Phaser.Physics.Arcade.Body | null;
-    if (body) {
-      target.setVelocity(facing * 320, -220);
-    }
+    target.setVelocity(facing * 320, -220);
     target.setData('hurtUntil', this.scene.time.now + 400);
   }
 

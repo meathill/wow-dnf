@@ -21,7 +21,7 @@ export class BootScene extends Phaser.Scene {
   create(): void {
     ensureTextures(this);
     this.applyExternalTints();
-    this.scene.start('level1');
+    this.scene.start('title');
   }
 
   private applyExternalTints(): void {

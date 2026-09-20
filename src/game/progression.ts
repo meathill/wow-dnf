@@ -62,8 +62,9 @@ export function applyUpgrade(stats: PlayerStats, upgrade: UpgradeId | string): P
   return next;
 }
 
-export function rollUpgradeChoices(rng: Rng, taken: readonly UpgradeId[] = []): UpgradeId[] {
-  const pool = (Object.keys(UPGRADES) as UpgradeId[]).filter((id) => !taken.includes(id));
+export function rollUpgradeChoices(rng: Rng, taken: readonly string[] = []): UpgradeId[] {
+  const takenSet = new Set(taken);
+  const pool = (Object.keys(UPGRADES) as UpgradeId[]).filter((id) => !takenSet.has(id));
   return shuffle(rng, pool.length >= 3 ? pool : (Object.keys(UPGRADES) as UpgradeId[])).slice(0, 3);
 }
 
@@ -106,23 +107,27 @@ export function rollEquipment(rng: Rng, dropLevel = 1): Equipment {
 }
 
 export function rollLoot(rng: Rng, ctx: { isBoss?: boolean; dropLevel?: number } = {}): LootDrop {
-  if (ctx.isBoss) {
+  const equipmentLoot = (): LootDrop => {
+    const eq = rollEquipment(rng, (ctx.dropLevel ?? 1) + (ctx.isBoss ? 1 : 0));
     return {
       kind: 'equipment',
       value: 0,
-      ...((): Partial<LootDrop> => {
-        const eq = rollEquipment(rng, (ctx.dropLevel ?? 1) + 1);
-        return {
-          name: eq.name,
-          affixes: eq.affixes,
-          slot: eq.slot,
-          baseId: eq.baseId,
-        };
-      })(),
+      name: eq.name,
+      affixes: eq.affixes,
+      slot: eq.slot,
+      baseId: eq.baseId,
     };
+  };
+
+  if (ctx.isBoss) return equipmentLoot();
+
+  const weights = { ...LOOT_WEIGHTS } as Record<string, number>;
+  const total = Object.values(weights).reduce((s, w) => s + w, 0);
+  if (total <= 0) {
+    return { kind: 'coin', value: 5 };
   }
 
-  const bucket = pickWeighted(rng, LOOT_WEIGHTS);
+  const bucket = pickWeighted(rng, weights as typeof LOOT_WEIGHTS);
   switch (bucket) {
     case 'heal':
       return { kind: 'heal', value: 20 + Math.floor(rng() * 15) };
@@ -131,20 +136,15 @@ export function rollLoot(rng: Rng, ctx: { isBoss?: boolean; dropLevel?: number }
     case 'sceneWeapon': {
       const ids = Object.keys(SCENE_WEAPONS) as (keyof typeof SCENE_WEAPONS)[];
       const id = ids[Math.floor(rng() * ids.length)]!;
-      return { kind: 'weapon', value: SCENE_WEAPONS[id].uses, name: SCENE_WEAPONS[id].name };
-    }
-    case 'equipment':
-    default: {
-      const eq = rollEquipment(rng, ctx.dropLevel ?? 1);
       return {
-        kind: 'equipment',
-        value: 0,
-        name: eq.name,
-        affixes: eq.affixes,
-        slot: eq.slot,
-        baseId: eq.baseId,
+        kind: 'weapon',
+        value: SCENE_WEAPONS[id].uses,
+        name: SCENE_WEAPONS[id].name,
       };
     }
+    case 'equipment':
+    default:
+      return equipmentLoot();
   }
 }
 

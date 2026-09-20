@@ -8,14 +8,22 @@ import {
   SCENE_WEAPONS,
   UPGRADES,
 } from '../balance';
-import { applyEquipment, applyMeta, applyUpgrade, expToNext, rollLoot } from '../progression';
+import {
+  applyEquipment,
+  applyMeta,
+  applyUpgrade,
+  expToNext,
+  rollLoot,
+  rollUpgradeChoices,
+} from '../progression';
 import { rollDamage } from '../combat';
 import { addCoins, buyUnlock, loadMeta, type MetaSave } from '../meta';
 import { createRng } from '../rng';
 import { createRunProgress } from '../runState';
-import { ensureTextures } from '../textures';
+import { ensureTextures, pickTexture } from '../textures';
 import { Player } from '../entities/Player';
 import { Enemy, type EnemyConfig, type EnemyKind } from '../entities/Enemy';
+import { Boss } from '../entities/Boss';
 import { Pickup } from '../entities/Pickup';
 import type { UIScene } from './UIScene';
 import type { Equipment, PlayerStats } from '../types';
@@ -37,11 +45,16 @@ export class Level1Scene extends Phaser.Scene {
   private rng = createRng(Date.now() % 2147483647);
   private baseStats: PlayerStats = { ...PLAYER_BASE };
   private bossSpawned = false;
-  private boss: Enemy | null = null;
+  private boss: Boss | null = null;
   private finished = false;
   private gateX = LEVEL1.bossGateX;
+  private arenaRight = LEVEL1.width - 40;
   private attackHeld = false;
   private pickupLabels: Phaser.GameObjects.Text[] = [];
+  private pendingUpgrades = 0;
+  private upgradeQueueOpen = false;
+  private message = '';
+  private bossMoveFlash?: Phaser.GameObjects.Arc;
 
   constructor() {
     super('level1');
@@ -51,12 +64,18 @@ export class Level1Scene extends Phaser.Scene {
     this.run = createRunProgress();
     this.meta = loadMeta();
     this.rng = createRng((Date.now() ^ 0x9e3779b9) >>> 0);
-    this.waves = LEVEL1.waves.map((w) => ({ x: w.x, enemies: [...w.enemies] as EnemyKind[], spawned: false }));
+    this.waves = LEVEL1.waves.map((w) => ({
+      x: w.x,
+      enemies: [...w.enemies] as EnemyKind[],
+      spawned: false,
+    }));
     this.bossSpawned = false;
     this.boss = null;
     this.finished = false;
     this.attackHeld = false;
-    this.bossSpawned = false;
+    this.pendingUpgrades = 0;
+    this.upgradeQueueOpen = false;
+    this.message = '';
   }
 
   create(): void {
@@ -67,8 +86,10 @@ export class Level1Scene extends Phaser.Scene {
 
     this.buildBackground();
     this.ground = this.physics.add.staticGroup();
+    const groundKey = pickTexture(this, 'ground-tile', 'ground');
     for (let x = 0; x < LEVEL1.width; x += 64) {
-      const tile = this.ground.create(x + 32, LEVEL1.groundY + 12, 'ground');
+      const tile = this.ground.create(x + 32, LEVEL1.groundY + 12, groundKey);
+      tile.setDisplaySize(64, groundKey === 'ground' ? 24 : 24);
       tile.refreshBody();
     }
 
@@ -103,29 +124,43 @@ export class Level1Scene extends Phaser.Scene {
     ui.bindUpgradePick((id) => this.applyUpgradeChoice(id));
 
     this.input.keyboard?.on('keydown-ESC', () => {
-      if (!this.finished) {
-        this.finish('lose');
-      }
+      if (!this.finished) this.finish('lose');
     });
 
-    this.showMessage('黑风隘 · 沿山路推进，清剿妖群');
+    this.showMessage('黑风隘 · 清剿妖群后攻入 Boss 场');
     this.refreshHud();
   }
 
   private buildBackground(): void {
     const w = LEVEL1.width;
+    if (this.textures.exists('env-preview')) {
+      this.add
+        .tileSprite(0, 0, w, 540, 'env-preview')
+        .setOrigin(0)
+        .setDepth(0)
+        .setAlpha(0.28)
+        .setTileScale(2.4, 2.4);
+    } else {
+      this.add.rectangle(0, 0, w, 540, 0x0f1a14).setOrigin(0).setDepth(0).setAlpha(0.2);
+    }
     for (let x = 0; x < w; x += 280) {
       this.add.image(x + 40, LEVEL1.groundY - 90, 'tree').setAlpha(0.35).setDepth(1);
     }
     for (let x = 400; x < w; x += 900) {
       this.add.image(x, LEVEL1.groundY - 40, 'temple').setAlpha(0.5).setDepth(2);
     }
-    this.add.rectangle(0, 0, w, 540, 0x0f1a14).setOrigin(0).setDepth(0).setAlpha(0.2);
   }
 
   private makeEnemyConfig(kind: EnemyKind): EnemyConfig {
     const src = ENEMIES[kind];
-    return { kind, hp: src.hp, atk: src.atk, speed: src.speed, exp: src.exp, coin: src.coin };
+    return {
+      kind,
+      hp: src.hp,
+      atk: src.atk,
+      speed: src.speed,
+      exp: src.exp,
+      coin: src.coin,
+    };
   }
 
   private spawnWave(wave: WaveState): void {
@@ -142,36 +177,64 @@ export class Level1Scene extends Phaser.Scene {
   private spawnBoss(): void {
     this.bossSpawned = true;
     const cfg = this.makeEnemyConfig('boss');
-    this.boss = new Enemy(this, LEVEL1.bossX, LEVEL1.groundY - 50, cfg);
+    this.boss = new Boss(this, LEVEL1.bossX, LEVEL1.groundY - 50, cfg);
     this.enemies.add(this.boss);
     this.boss.activate();
-    this.showMessage('黑风熊将现身！');
+    this.showMessage('黑风熊将现身！门闸已闭');
+    this.physics.world.setBounds(this.gateX, 0, this.arenaRight - this.gateX, 620);
   }
 
   update(time: number): void {
     if (this.finished) return;
     this.player.updateMovement();
+    this.applyMovementGates();
     this.updateAttackInput();
     this.updateEnemies(time);
-    this.updateWavesAndBoss();
+    this.updateWavesAndBoss(time);
     this.refreshHud();
-    this.pickupLabels.forEach((t) => {
-      if (t.getData('owner') && t.getData('owner').active) {
-        const p = t.getData('owner') as Phaser.GameObjects.Sprite;
-        t.setPosition(p.x, p.y - 28);
-      } else {
-        t.destroy();
+    this.tickPickupLabels();
+  }
+
+  private applyMovementGates(): void {
+    if (this.bossSpawned) {
+      // Lock player INSIDE the boss arena (cannot flee left).
+      if (this.player.x < this.gateX + 24) {
+        this.player.x = this.gateX + 24;
       }
+      return;
+    }
+
+    // Hard-gate: alive enemies block advancing past current theater.
+    if (this.aliveEnemyCount() > 0) {
+      const spawned = this.waves.filter((w) => w.spawned);
+      if (spawned.length > 0) {
+        const frontier = Math.max(...spawned.map((w) => w.x)) + 200;
+        if (this.player.x > frontier) this.player.x = frontier;
+      }
+    } else if (this.player.x > this.gateX - 8) {
+      // At gate waiting for boss trigger — soft hold before arena opens.
+      if (!this.waves.every((w) => w.spawned)) {
+        this.player.x = Math.min(this.player.x, this.gateX - 8);
+      }
+    }
+  }
+
+  private tickPickupLabels(): void {
+    this.pickupLabels = this.pickupLabels.filter((t) => {
+      const owner = t.getData('owner') as Phaser.GameObjects.Sprite | undefined;
+      if (!owner || !owner.active) {
+        t.destroy();
+        return false;
+      }
+      t.setPosition(owner.x, owner.y - 28);
+      return true;
     });
-    this.pickupLabels = this.pickupLabels.filter((t) => t.active);
   }
 
   private updateAttackInput(): void {
     const kb = this.input.keyboard;
     if (!kb) return;
-    const j = kb.addKey('J');
-    const e = kb.addKey('E');
-    const pressed = j.isDown || e.isDown;
+    const pressed = kb.addKey('J').isDown || kb.addKey('E').isDown;
     if (pressed && !this.attackHeld) {
       this.attackHeld = true;
       this.performPlayerAttack();
@@ -191,12 +254,30 @@ export class Level1Scene extends Phaser.Scene {
       weaponBonus = this.player.consumeSceneWeapon();
     }
 
+    if (kind === 'throw' && this.player.grabTarget) {
+      const target = this.player.grabTarget;
+      const result = rollDamage({
+        atk: this.player.stats.atk,
+        comboIndex: 0,
+        throwAttack: true,
+        sceneWeaponBonus: weaponBonus,
+        fireBonus: this.player.stats.fireBonus,
+        critChance: this.player.stats.critChance,
+        rng: this.rng,
+      });
+      this.player.performThrow();
+      target.takeHit(result.damage, this.player.x);
+      if (target.isDead) this.onEnemyDefeated(target);
+      return;
+    }
+
     const children = this.enemies.getChildren() as Enemy[];
     for (const enemy of children) {
       if (!enemy.active || enemy.isDead) continue;
       const dx = enemy.x - originX;
       const dy = enemy.y - originY;
-      const inFront = kind === 'jump' ? Math.abs(dx) < 56 : dx * facing > -8 && dx * facing < 64;
+      const inFront =
+        kind === 'jump' ? Math.abs(dx) < 56 : dx * facing > -8 && dx * facing < 64;
       const inLane = Math.abs(dy) < (enemy.kind === 'boss' ? 70 : 40);
       if (!inFront || !inLane) continue;
 
@@ -204,7 +285,6 @@ export class Level1Scene extends Phaser.Scene {
         atk: this.player.stats.atk,
         comboIndex: Math.max(0, this.player.comboIndex - 1),
         jumpAttack: kind === 'jump',
-        throwAttack: kind === 'throw',
         sceneWeaponBonus: weaponBonus,
         fireBonus: this.player.stats.fireBonus,
         critChance: this.player.stats.critChance,
@@ -214,10 +294,6 @@ export class Level1Scene extends Phaser.Scene {
       const heal = Math.floor(result.damage * this.player.stats.lifesteal);
       if (heal > 0) this.player.heal(heal);
       if (enemy.isDead) this.onEnemyDefeated(enemy);
-      if (kind === 'hit' && this.player.comboIndex === 3 && enemy.kind !== 'boss' && !this.player.grabTarget) {
-        // allow grab setup on last combo hit leaving enemy near
-        this.player.grabTarget = null;
-      }
     }
   }
 
@@ -225,11 +301,32 @@ export class Level1Scene extends Phaser.Scene {
     const children = this.enemies.getChildren() as Enemy[];
     for (const enemy of children) {
       if (!enemy.active || enemy.isDead) continue;
+
+      if (enemy instanceof Boss) {
+        const action = enemy.updateBossAI(this.player.x, this.player.y, time);
+        if (action !== 0) {
+          this.flashBossMove(enemy, action.move);
+          const dist = Math.abs(enemy.x - this.player.x);
+          const lane = Math.abs(enemy.y - this.player.y) < 90;
+          const inRange =
+            action.move === 'charge'
+              ? dist < action.radius && lane
+              : action.move === 'quake'
+                ? dist < action.radius
+                : dist < action.radius && lane;
+          if (inRange) {
+            this.player.takeHit(action.damage, enemy.x);
+            if (this.player.isDead) this.finish('lose');
+          }
+        }
+        continue;
+      }
+
       const atk = enemy.updateAI(this.player.x, this.player.y, time);
       if (atk > 0) {
         const dist = Math.abs(enemy.x - this.player.x);
-        const lane = Math.abs(enemy.y - this.player.y) < (enemy.kind === 'boss' ? 90 : 40);
-        if (dist < (enemy.kind === 'boss' ? 70 : 48) && lane) {
+        const lane = Math.abs(enemy.y - this.player.y) < 40;
+        if (dist < 48 && lane) {
           this.player.takeHit(atk, enemy.x);
           if (this.player.isDead) this.finish('lose');
         }
@@ -237,11 +334,28 @@ export class Level1Scene extends Phaser.Scene {
     }
   }
 
-  private updateWavesAndBoss(): void {
+  private flashBossMove(boss: Boss, move: string): void {
+    this.bossMoveFlash?.destroy();
+    const color =
+      move === 'quake' ? 0xff8844 : move === 'charge' ? 0xffcc44 : 0xff6666;
+    const radius = move === 'quake' ? 110 : move === 'sweep' ? 85 : 48;
+    this.bossMoveFlash = this.add
+      .circle(boss.x, boss.y, radius, color, 0.22)
+      .setDepth(15);
+    this.tweens.add({
+      targets: this.bossMoveFlash,
+      alpha: 0,
+      duration: 280,
+      onComplete: () => {
+        this.bossMoveFlash?.destroy();
+        this.bossMoveFlash = undefined;
+      },
+    });
+  }
+
+  private updateWavesAndBoss(time: number): void {
     if (this.bossSpawned) {
-      if (this.player.x > this.gateX) {
-        this.player.x = this.gateX;
-      }
+      if (this.player.x > this.arenaRight) this.player.x = this.arenaRight;
       return;
     }
 
@@ -251,11 +365,11 @@ export class Level1Scene extends Phaser.Scene {
       }
     }
 
-    const pending = this.waves.filter((w) => w.spawned && this.aliveEnemyCount() > 0);
-    if (this.waves.every((w) => w.spawned) && this.aliveEnemyCount() === 0 && this.player.x >= this.gateX - 40) {
+    const allSpawned = this.waves.every((w) => w.spawned);
+    const cleared = this.aliveEnemyCount() === 0;
+    if (allSpawned && cleared && this.player.x >= this.gateX - 40) {
       this.spawnBoss();
-    } else if (pending.length > 0 && this.player.x > pending[0]!.x + 200) {
-      // soft push forward only after current fight region
+      void time;
     }
   }
 
@@ -264,16 +378,23 @@ export class Level1Scene extends Phaser.Scene {
   }
 
   private onPlayerTouchEnemy(enemy: Enemy): void {
-    if (this.finished || enemy.isDead) return;
+    if (this.finished || enemy.isDead || enemy.kind === 'boss') return;
     const kb = this.input.keyboard;
-    if (kb && kb.addKey('E').isDown && enemy.kind !== 'boss' && enemy.hp <= enemy.cfg.hp * 0.45) {
+    if (
+      kb &&
+      kb.addKey('E').isDown &&
+      enemy.hp <= enemy.cfg.hp * 0.45 &&
+      !this.player.grabTarget
+    ) {
       this.player.grabTarget = enemy;
-      this.showMessage(`抓住了 ${enemy.kind}！再次 J/E 投技`);
+      this.showMessage('抓取成功！再按 J/E 投出');
     }
   }
 
   private onPlayerPickup(pickup: Pickup): void {
     const loot = pickup.loot;
+    const labelOwner = this.pickupLabels.find((t) => t.getData('owner') === pickup);
+    labelOwner?.destroy();
     pickup.destroy();
 
     if (loot.kind === 'heal') {
@@ -287,13 +408,18 @@ export class Level1Scene extends Phaser.Scene {
       return;
     }
     if (loot.kind === 'weapon') {
-      const base = Object.values(SCENE_WEAPONS).find((w) => w.name === loot.name) ?? SCENE_WEAPONS.board;
-      this.player.sceneWeapon = { id: base.id, name: base.name, atk: base.atk, uses: loot.value || base.uses };
+      const base =
+        Object.values(SCENE_WEAPONS).find((w) => w.name === loot.name) ?? SCENE_WEAPONS.board;
+      this.player.sceneWeapon = {
+        id: base.id,
+        name: base.name,
+        atk: base.atk,
+        uses: loot.value || base.uses,
+      };
       this.showMessage(`拾取场景武器 ${base.name}`);
       return;
     }
 
-    // equipment
     const baseId = loot.baseId ?? 'staff';
     const eq: Equipment = {
       id: `drop-${Date.now()}`,
@@ -314,26 +440,35 @@ export class Level1Scene extends Phaser.Scene {
   }
 
   private onEnemyDefeated(enemy: Enemy): void {
-    this.run.exp += enemy.cfg.exp;
-    this.run.coinsCollected += enemy.cfg.coin;
-    const loot = rollLoot(this.rng, { isBoss: enemy.kind === 'boss', dropLevel: this.run.level });
+    if (enemy.kind !== 'boss') {
+      this.run.coinsCollected += enemy.cfg.coin;
+    }
+    const loot = rollLoot(this.rng, {
+      isBoss: enemy.kind === 'boss',
+      dropLevel: this.run.level,
+    });
     const drop = new Pickup(this, enemy.x, enemy.y - 10, loot);
     this.pickups.add(drop);
     if (loot.kind === 'equipment' && loot.name) {
-      const label = this.add.text(enemy.x, enemy.y - 40, loot.name, {
-        fontFamily: 'PingFang SC, sans-serif',
-        fontSize: '12px',
-        color: '#d7c6ff',
-      }).setOrigin(0.5);
+      const label = this.add
+        .text(enemy.x, enemy.y - 40, loot.name, {
+          fontFamily: 'PingFang SC, sans-serif',
+          fontSize: '12px',
+          color: '#d7c6ff',
+        })
+        .setOrigin(0.5);
       label.setData('owner', drop);
       this.pickupLabels.push(label);
     }
 
-    const levelState = this.expToLevelState();
+    const prevLevel = this.run.level;
+    const levelState = this.expToLevelState(enemy.cfg.exp);
     this.run.exp = levelState.exp;
     this.run.level = levelState.level;
-    if (levelState.leveledUp) {
-      this.offerUpgrade();
+    const levelsGained = levelState.level - prevLevel;
+    if (levelsGained > 0) {
+      this.pendingUpgrades += levelsGained;
+      this.offerNextUpgradeIfNeeded();
     }
 
     if (enemy.kind === 'boss') {
@@ -342,8 +477,8 @@ export class Level1Scene extends Phaser.Scene {
     }
   }
 
-  private expToLevelState(): { exp: number; level: number; leveledUp: boolean } {
-    let exp = this.run.exp;
+  private expToLevelState(gain: number): { exp: number; level: number; leveledUp: boolean } {
+    let exp = this.run.exp + gain;
     let level = this.run.level;
     let leveledUp = false;
     while (exp >= expToNext(level)) {
@@ -354,20 +489,11 @@ export class Level1Scene extends Phaser.Scene {
     return { exp, level, leveledUp };
   }
 
-  private offerUpgrade(): void {
-    const pool = (Object.keys(UPGRADES) as (keyof typeof UPGRADES)[]).filter(
-      (id) => !this.run.takenUpgradeIds.includes(id),
-    );
-    const source = pool.length >= 3 ? pool : (Object.keys(UPGRADES) as (keyof typeof UPGRADES)[]);
-    const choices: string[] = [];
-    const copy = [...source];
-    while (choices.length < 3 && copy.length > 0) {
-      const idx = Math.floor(this.rng() * copy.length);
-      choices.push(copy.splice(idx, 1)[0]!);
-    }
-    while (choices.length < 3 && choices.length > 0) {
-      choices.push(choices[choices.length % source.length]!);
-    }
+  private offerNextUpgradeIfNeeded(): void {
+    if (this.upgradeQueueOpen || this.pendingUpgrades <= 0 || this.finished) return;
+    this.upgradeQueueOpen = true;
+    this.pendingUpgrades -= 1;
+    const choices = rollUpgradeChoices(this.rng, this.run.takenUpgradeIds);
     this.scene.pause('level1');
     const ui = this.scene.get('ui') as UIScene;
     ui.showUpgrades(choices);
@@ -376,39 +502,47 @@ export class Level1Scene extends Phaser.Scene {
   private applyUpgradeChoice(id: string): void {
     this.run.takenUpgradeIds.push(id);
     this.run.upgrades.push(id);
-    switch (id) {
-      case 'fury':
-        this.player.furyLevel += 1;
-        break;
-      case 'guard':
-        this.player.guardLevel += 1;
-        break;
-      default:
-        break;
-    }
+    if (id === 'fury') this.player.furyLevel += 1;
+    if (id === 'guard') this.player.guardLevel += 1;
+
+    const beforeMax = this.player.stats.maxHp;
+    const beforeHp = this.player.stats.hp;
     const upgraded = applyUpgrade(this.player.stats, id);
-    this.player.setStats(upgraded);
-    if (id === 'vitality') this.player.heal(20);
-    this.showMessage(`获得强化：${UPGRADES[id as keyof typeof UPGRADES]?.name ?? id}`);
+    // Preserve explicit hp math for vitality (bypass ratio recompute).
+    if (id === 'vitality') {
+      upgraded.hp = Math.min(upgraded.maxHp, beforeHp + (upgraded.maxHp - beforeMax));
+    }
+    this.player.stats = upgraded;
+    this.recomputeStats(true);
+
+    const def = UPGRADES[id as keyof typeof UPGRADES];
+    this.showMessage(`获得强化：${def?.name ?? id}`);
+    this.upgradeQueueOpen = false;
     this.scene.resume('level1');
+    this.offerNextUpgradeIfNeeded();
   }
 
-  private recomputeStats(): void {
+  private recomputeStats(preserveHp = false): void {
+    const hp = this.player.stats.hp;
+    const maxHp = this.player.stats.maxHp;
     let stats = applyMeta({ ...PLAYER_BASE }, this.meta.owned);
-    // upgrades already applied incrementally onto player.stats — rebuild carefully
-    stats = { ...this.player.stats };
-    // rebuild from base + meta + upgrades + equipment
-    stats = applyMeta({ ...PLAYER_BASE }, this.meta.owned);
     for (const up of this.run.takenUpgradeIds) {
-      stats = applyUpgrade(stats, up as never);
+      stats = applyUpgrade(stats, up);
     }
     stats = applyEquipment(stats, this.player.equipment);
-    this.player.setStats(stats);
+    // keep runtime modifiers that are not in pure stat tables
+    stats.fireBonus = this.player.stats.fireBonus;
+    if (preserveHp) {
+      stats.hp = Math.min(stats.maxHp, hp + Math.max(0, stats.maxHp - maxHp));
+    }
+    this.player.stats = stats;
   }
 
   private finish(kind: 'win' | 'lose'): void {
     if (this.finished) return;
     this.finished = true;
+    this.upgradeQueueOpen = false;
+    this.scene.resume('level1');
     const coins = this.run.coinsCollected + (kind === 'win' ? 20 : 0);
     this.meta = addCoins(this.meta, coins);
     const ui = this.scene.get('ui') as UIScene;
@@ -416,28 +550,26 @@ export class Level1Scene extends Phaser.Scene {
       kind,
       coins,
       this.run.level,
-      kind === 'win' ? '按 R 重开本关 · 按 M 打开局外解锁' : '金币已入账 · 按 R 重开',
+      kind === 'win' ? 'R 重开本关 · M 局外解锁' : '金币已入账 · R 重开 · M 局外解锁',
     );
-    this.input.keyboard?.once('keydown-R', () => {
+    const kb = this.input.keyboard;
+    kb?.once('keydown-R', () => {
       this.scene.stop('ui');
       this.scene.restart();
     });
-    this.input.keyboard?.once('keydown-M', () => {
-      this.showMetaShop();
-    });
+    kb?.once('keydown-M', () => this.showMetaShop());
   }
 
   private showMetaShop(): void {
     const owned = new Set(this.meta.owned);
-    const lines = Object.entries(META).map(([id, def]) => {
-      const state = owned.has(id) ? '已解锁' : `${def.cost}金币`;
-      return `${def.name} · ${def.desc} · ${state}`;
-    });
-    // cycle purchase with keys 1/2/3
-    this.showMessage(`局外解锁（1/2/3购买）：${lines.join(' | ')} | 当前金币 ${this.meta.coins}`);
-    const keys = ['ONE', 'TWO', 'THREE'] as const;
     const ids = Object.keys(META) as (keyof typeof META)[];
-    keys.forEach((key, index) => {
+    const lines = ids.map((id, index) => {
+      const def = META[id];
+      const state = owned.has(id) ? '已解锁' : `${def.cost}金`;
+      return `${index + 1}.${def.name}${state}`;
+    });
+    this.showMessage(`局外解锁 1/2/3购买 | ${lines.join(' ')} | 金:${this.meta.coins}`);
+    (['ONE', 'TWO', 'THREE'] as const).forEach((key, index) => {
       this.input.keyboard?.once(`keydown-${key}`, () => {
         const id = ids[index];
         if (!id) return;
@@ -451,24 +583,8 @@ export class Level1Scene extends Phaser.Scene {
   }
 
   private showMessage(text: string): void {
-    const ui = this.scene.get('ui') as UIScene;
-    this.registry.set('hudMessage', text);
-    ui.refresh({
-      hp: this.player.stats.hp,
-      maxHp: this.player.stats.maxHp,
-      exp: this.run.exp,
-      expNext: expToNext(this.run.level),
-      level: this.run.level,
-      coins: this.run.coinsCollected,
-      metaCoins: this.meta.coins,
-      equipment: this.player.equipment,
-      sceneWeaponName: this.player.sceneWeapon?.name,
-      sceneWeaponUses: this.player.sceneWeapon?.uses,
-      bossHp: this.boss?.hp,
-      bossMaxHp: this.boss?.cfg.hp,
-      bossName: '黑风熊将',
-      message: text,
-    });
+    this.message = text;
+    this.refreshHud();
   }
 
   private refreshHud(): void {
@@ -487,10 +603,8 @@ export class Level1Scene extends Phaser.Scene {
       sceneWeaponUses: this.player.sceneWeapon?.uses,
       bossHp: this.boss && !this.boss.isDead ? this.boss.hp : undefined,
       bossMaxHp: this.boss?.cfg.hp,
-      bossName: '黑风熊将',
-      message: this.registry.get('hudMessage') ?? '',
+      bossName: this.boss ? `黑风熊将 P${this.boss.currentPhase}` : undefined,
+      message: this.message,
     });
   }
 }
-
-

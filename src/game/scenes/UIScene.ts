@@ -68,18 +68,24 @@ export class UIScene extends Phaser.Scene {
     container.setDepth(20);
     const dim = this.add.rectangle(0, 0, width, height, 0x000000, 0.55).setOrigin(0);
     container.add(dim);
-    const title = this.add
-      .text(width / 2, height / 2 - 120, '升级！选择一项强化', {
-        fontFamily: 'PingFang SC, sans-serif',
-        fontSize: '22px',
-        color: '#f5d76e',
-      })
-      .setOrigin(0.5);
-    container.add(title);
+    container.add(
+      this.add
+        .text(width / 2, height / 2 - 120, '升级！选择一项强化（点击或按 1/2/3）', {
+          fontFamily: 'PingFang SC, sans-serif',
+          fontSize: '22px',
+          color: '#f5d76e',
+        })
+        .setOrigin(0.5),
+    );
+
+    const pick = (id: string) => {
+      this.onUpgradePick?.(id);
+      this.closeUpgrades();
+    };
 
     choices.forEach((id, index) => {
       const def = UPGRADES[id as keyof typeof UPGRADES];
-      const label = def ? `${def.name}\n${def.desc}` : id;
+      const label = def ? `[${index + 1}] ${def.name}\n${def.desc}` : id;
       const x = width / 2 + (index - 1) * 220;
       const bg = this.add
         .rectangle(x, height / 2 + 10, 200, 120, 0x1a2430, 0.95)
@@ -96,17 +102,27 @@ export class UIScene extends Phaser.Scene {
         .setOrigin(0.5);
       bg.on('pointerover', () => bg.setFillStyle(0x2a3a50, 0.95));
       bg.on('pointerout', () => bg.setFillStyle(0x1a2430, 0.95));
-      bg.on('pointerdown', () => {
-        this.onUpgradePick?.(id);
-        this.closeUpgrades();
-      });
+      bg.on('pointerdown', () => pick(id));
       container.add([bg, text]);
     });
+
+    const kb = this.input.keyboard;
+    const handlers = choices.map((id, index) => {
+      const key = kb?.addKey(Phaser.Input.Keyboard.KeyCodes.ONE + index);
+      const fn = () => pick(id);
+      key?.on('down', fn);
+      return { key, fn };
+    });
+    container.setData('keyHandlers', handlers);
 
     this.upgradeOverlay = container;
   }
 
   closeUpgrades(): void {
+    const handlers = this.upgradeOverlay?.getData('keyHandlers') as
+      | { key?: Phaser.Input.Keyboard.Key; fn: () => void }[]
+      | undefined;
+    handlers?.forEach(({ key, fn }) => key?.off('down', fn));
     this.upgradeOverlay?.destroy(true);
     this.upgradeOverlay = undefined;
   }

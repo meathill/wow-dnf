@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import './style.css';
-import { BootScene } from './game/scenes/common';
+import { BootScene, TitleScene } from './game/scenes/common';
 import { Level1Scene } from './game/scenes/Level1Scene';
 import { UIScene } from './game/scenes/UIScene';
 
@@ -26,5 +26,5 @@ new Phaser.Game({
       debug: false,
     },
   },
-  scene: [BootScene, Level1Scene, UIScene],
+  scene: [BootScene, TitleScene, Level1Scene, UIScene],
 });

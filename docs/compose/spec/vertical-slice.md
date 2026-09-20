@@ -126,13 +126,13 @@ src/
 
 ## Tasks
 
-- [ ] T1: 关卡场景与刷波 — acceptance: 可从起点走到 Boss 门，5 波敌人按配置触发，清场后门开/推进，相机跟随 (covers: S2 关卡, S2 架构)
-- [ ] T2: 玩家街机战斗 — acceptance: 三连普攻、跳攻、冲刺、抓投可对敌造成伤害并击退；受击有无敌帧；血量归零进入结算 (covers: S2 战斗, S2 架构; depends: T1)
-- [ ] T3: 敌人 AI 与 Boss 战 — acceptance: 三类小怪有接近-攻击行为；Boss 存在且在门闸内施放至少 3 种招式；击杀 Boss 触发通关 (covers: S2 战斗, S2 关卡; depends: T2)
-- [ ] T4: 掉宝与场景武器/治疗 — acceptance: 击杀按权重掉落；治疗可回复；场景武器有次数并可消耗攻击 (covers: S2 成长; depends: T2)
-- [ ] T5: 经验升级三选一 UI — acceptance: 获得足够 EXP 弹出三选一，选择后属性或战斗参数变化且可验证 (covers: S2 成长; depends: T2)
-- [ ] T6: 装备词缀穿戴与替换 — acceptance: 拾取装备后可穿戴/替换，面板数值按 base+affix 变化 (covers: S2 成长; depends: T4)
-- [ ] T7: 局外货币与永久解锁 — acceptance: 金币写入 localStorage；解锁后重开本关开局属性包含解锁加成 (covers: S2 成长, S2 边界; depends: T3)
-- [ ] T8: 像素素材接入与占位回退 — acceptance: 免费素材置于 public/assets 并被场景使用；删除素材文件后游戏仍可启动游玩（占位纹理） (covers: S2 关卡, S2 架构)
-- [ ] T9: HUD 与结算界面 — acceptance: 显示 HP/EXP/金币/当前装备；死亡与通关结算展示金币与重开入口 (covers: S2 架构, S2 边界; depends: T5, T7)
-- [ ] T10: 纯逻辑测试与构建门禁 — acceptance: `pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过 (covers: S2 测试)
+- [x] T1: 关卡场景与刷波 — acceptance: 可从起点走到 Boss 门，5 波敌人按配置触发，清场后门开/推进，相机跟随 (covers: S2 关卡, S2 架构)
+- [x] T2: 玩家街机战斗 — acceptance: 三连普攻、跳攻、冲刺、抓投可对敌造成伤害并击退；受击有无敌帧；血量归零进入结算 (covers: S2 战斗, S2 架构; depends: T1)
+- [x] T3: 敌人 AI 与 Boss 战 — acceptance: 三类小怪有接近-攻击行为；Boss 存在且在门闸内施放至少 3 种招式；击杀 Boss 触发通关 (covers: S2 战斗, S2 关卡; depends: T2)
+- [x] T4: 掉宝与场景武器/治疗 — acceptance: 击杀按权重掉落；治疗可回复；场景武器有次数并可消耗攻击 (covers: S2 成长; depends: T2)
+- [x] T5: 经验升级三选一 UI — acceptance: 获得足够 EXP 弹出三选一，选择后属性或战斗参数变化且可验证 (covers: S2 成长; depends: T2)
+- [x] T6: 装备词缀穿戴与替换 — acceptance: 拾取装备后可穿戴/替换，面板数值按 base+affix 变化 (covers: S2 成长; depends: T4)
+- [x] T7: 局外货币与永久解锁 — acceptance: 金币写入 localStorage；解锁后重开本关开局属性包含解锁加成 (covers: S2 成长, S2 边界; depends: T3)
+- [x] T8: 像素素材接入与占位回退 — acceptance: 免费素材置于 public/assets 并被场景使用；删除素材文件后游戏仍可启动游玩（占位纹理） (covers: S2 关卡, S2 架构)
+- [x] T9: HUD 与结算界面 — acceptance: 显示 HP/EXP/金币/当前装备；死亡与通关结算展示金币与重开入口 (covers: S2 架构, S2 边界; depends: T5, T7)
+- [x] T10: 纯逻辑测试与构建门禁 — acceptance: `pnpm typecheck`、`pnpm test`、`pnpm build` 全部通过 (covers: S2 测试)

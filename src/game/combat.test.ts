@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyPlayerDefense, lifestealHeal, rollDamage } from './combat';
+import { applyPlayerDefense, bossPhaseFromHp, lifestealHeal, rollDamage } from './combat';
 import { buyUnlock, loadMeta, resetMeta, addCoins, saveMeta } from './meta';
 
 describe('combat', () => {
@@ -24,6 +24,13 @@ describe('combat', () => {
   it('reduces damage with guard and heals via lifesteal', () => {
     expect(applyPlayerDefense(20, 1)).toBe(Math.round(20 * 0.92));
     expect(lifestealHeal(20, 0.05)).toBe(1);
+  });
+
+  it('maps boss hp ratios to phases 1/2/3', () => {
+    expect(bossPhaseFromHp(100, 100)).toBe(1);
+    expect(bossPhaseFromHp(60, 100)).toBe(2);
+    expect(bossPhaseFromHp(30, 100)).toBe(3);
+    expect(bossPhaseFromHp(1, 0)).toBe(1);
   });
 });
 

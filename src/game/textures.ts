@@ -7,8 +7,10 @@ export type TextureKey =
   | 'monk'
   | 'boss'
   | 'ground'
+  | 'ground-tile'
   | 'tree'
   | 'temple'
+  | 'bg-far'
   | 'pickup-heal'
   | 'pickup-coin'
   | 'pickup-weapon'
@@ -141,8 +143,50 @@ export function ensureTextures(scene: Phaser.Scene): void {
     g.fillStyle(0x000000, 0.55);
     g.fillRect(0, 0, 8, 8);
   });
+
+  ensureExternalSpriteAliases(scene);
 }
 
-export function hasExternalPack(scene: Phaser.Scene): boolean {
-  return scene.textures.exists('hero-sheet') || scene.textures.exists('tileset');
+/** Use loaded CC0 packs when present so gameplay visually consumes public/assets. */
+export function ensureExternalSpriteAliases(scene: Phaser.Scene): void {
+  const crop = (sourceKey: string, frameKey: string, x: number, y: number, w: number, h: number) => {
+    if (scene.textures.exists(frameKey) || !scene.textures.exists(sourceKey)) return;
+    const base = scene.textures.get(sourceKey);
+    const source = base.getSourceImage() as HTMLImageElement | HTMLCanvasElement;
+    if (!source || !('width' in source)) return;
+    if (x + w > source.width || y + h > source.height) return;
+    const g = scene.add.graphics();
+    g.clear();
+    const tex = scene.textures.createCanvas(frameKey, w, h);
+    if (!tex) {
+      g.destroy();
+      return;
+    }
+    const ctx = tex.getContext();
+    ctx.drawImage(source, x, y, w, h, 0, 0, w, h);
+    tex.refresh();
+    g.destroy();
+  };
+
+  // OGA classic sheet (224x320): sample a few humanoid cells as stand-ins.
+  crop('oga-chars', 'hero', 0, 0, 32, 48);
+  crop('oga-chars', 'monk', 32, 0, 32, 48);
+  crop('oga-chars', 'boss', 0, 48, 48, 64);
+
+  // Kenney roguelike sheet: sample tiles for beasts if OGA boss missing.
+  crop('char-sheet', 'wolf', 0, 0, 16, 16);
+  crop('char-sheet', 'snake', 16, 0, 16, 16);
+  crop('char-sheet', 'ground-tile', 0, 32, 16, 16);
+
+  if (scene.textures.exists('env-ground') && !scene.textures.exists('ground-tile')) {
+    scene.textures.addImage('ground-tile', scene.textures.get('env-ground').getSourceImage() as HTMLImageElement);
+  }
+
+  if (scene.textures.exists('env-preview')) {
+    // alias for parallax background usage
+  }
+}
+
+export function pickTexture(scene: Phaser.Scene, preferred: string, fallback: string): string {
+  return scene.textures.exists(preferred) ? preferred : fallback;
 }
