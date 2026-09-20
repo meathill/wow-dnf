@@ -3,7 +3,7 @@ feature: vertical-slice
 status: delivered
 updated: 2026-09-21
 branch: feat/vertical-slice
-commits: 1b4e26b..fb45125
+commits: 1b4e26b..928fe5c
 ---
 
 # 横版过关垂直切片（妖途 · 黑风隘）
@@ -12,7 +12,7 @@ commits: 1b4e26b..fb45125
 
 **What was built** — 在空仓库上落地可运行的 Phaser 3 横版清版垂直切片「黑风隘」：街机三连/跳攻/冲刺/抓投、5 波妖群硬门推进、关底 Boss「黑风熊将」（横扫/震地/冲锋 + 60%/30% 阶段）、局内 EXP 三选一强化、词缀装备/场景武器/药品掉宝、局外金币与淬体/开锋/悟性解锁（localStorage）。纯逻辑（progression/combat/meta/rng）与场景解耦并有 Vitest 覆盖；CC0 Kenney/OGA 素材用于视差与角色/地面裁切，缺失时程序化占位仍可玩。未使用《黑神话：悟空》官方资产。
 
-**Verification** — `pnpm run typecheck` PASS；`pnpm test` PASS（12 tests）；`pnpm run build` PASS（Vite production）。独立审查两轮：首轮指出 Boss 招式/门闸反向/波次未硬门/素材未用等；修复后复审确认 critical/major 中 T3/门闸/硬门/投技/升级选择/防御单源已解决，素材裁切顺序等 residual 已在交付前修复。
+**Verification** — `pnpm run typecheck` PASS；`pnpm test` PASS（12 tests）；`pnpm run build` PASS（Vite production）。独立审查两轮：首轮指出 Boss 招式/门闸反向/波次未硬门/素材未用等；修复后复审确认 T3 Boss 招式与阶段、门闸内锁、波次硬门、投技伤害、升级三选一与防御单源均已解决；素材裁切顺序与冲锋刷帧等 residual 在交付前一并修复。
 
 **Journey log** —
 1. 空仓库：先 git init + worktree `feat/vertical-slice`，再 Phaser3+Vite 脚手架（避开 create-vite 非空目录取消）。
