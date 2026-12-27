@@ -4,3 +4,14 @@ dist/
 *.local
 *.tsbuildinfo
 .worktrees/
+.codex/
+.aigameskills-lock.json
+.playwright-cli/
+output/
+
+# 开发原稿和投稿资料单独保管，公开仓库只发布游戏运行资源。
+/art/
+/docs/design/
+/PRD.md
+/cases/
+/_site/

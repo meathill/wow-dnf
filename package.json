@@ -1,21 +1,26 @@
 {
-  "name": "my-dnf",
+  "name": "night-rescue",
   "private": true,
-  "version": "0.1.0",
   "type": "module",
+  "version": "0.2.0",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "typecheck": "tsc --noEmit --pretty false"
+    "build": "vite build && node scripts/standalone.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run src",
+    "format": "biome format --write src scripts index.html",
+    "assets": "node scripts/assets.ts && node scripts/effects.ts"
   },
   "dependencies": {
-    "phaser": "^3.90.0"
+    "phaser": "3.90.0"
   },
   "devDependencies": {
-    "typescript": "^5.8.2",
-    "vite": "^6.2.0",
-    "vitest": "^3.0.9"
+    "typescript": "~5.9.3",
+    "vite": "^7.3.0",
+    "vitest": "^4.0.0",
+    "@biomejs/biome": "^2.4.0",
+    "@types/node": "^24",
+    "pngjs": "^7.0.0",
+    "@types/pngjs": "^6.0.5"
   }
 }

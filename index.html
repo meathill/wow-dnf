@@ -2,11 +2,49 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>妖途 · 横版过关</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#090e1c" />
+    <title>余火 • 夜袭兽人营地</title>
+    <link rel="icon" type="image/png" href="/hunter.png" />
   </head>
   <body>
-    <div id="app"></div>
+    <main id="frame">
+      <div id="game" aria-label="夜袭兽人营地"></div>
+      <header>
+        <section class="stats">
+          <div class="face"><img alt="" src="/hunter.png" /></div>
+          <div class="panel">
+            <div class="row"><strong>猎人</strong><small id="health">100 / 100</small></div>
+            <div class="track"><div id="hp"></div></div>
+            <div class="row items" id="items"></div>
+          </div>
+        </section>
+        <section class="chapter">
+          <small id="zone"></small>
+          <h1>夜袭兽人营地</h1>
+          <span id="objective"></span>
+        </section>
+        <section class="right">
+          <div id="status"></div>
+          <button id="pause" title="暂停与操作说明 (Esc)" aria-label="暂停与操作说明">Ⅱ</button>
+        </section>
+      </header>
+      <div id="message" role="status"></div>
+      <div id="overlay" hidden>
+        <article>
+          <small id="eyebrow"></small>
+          <h2 id="headline"></h2>
+          <p id="detail"></p>
+          <div id="instructions"></div>
+          <div class="buttons">
+            <button id="resume">继续行动</button>
+            <button id="load">读取区域存档</button>
+            <button id="restart">重新夜袭</button>
+          </div>
+        </article>
+      </div>
+      <footer id="keys"></footer>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
